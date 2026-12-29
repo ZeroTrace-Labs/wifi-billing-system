@@ -1,11 +1,12 @@
 import hmac
 import secrets
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from functools import wraps
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
+from .access import next_expiry, sync_router
 from .db import get_db
 from .utils import body, clean_mac, positive_int, rate_limit
 
@@ -98,14 +99,15 @@ def redeem_voucher():
         abort(404, "Voucher not found")
 
     now = datetime.now(timezone.utc)
-    expires = now + timedelta(minutes=voucher["duration_minutes"])
+    expires = next_expiry(mac, voucher["duration_minutes"])
     with db:
         # The IS NULL condition stops one voucher being used twice.
         updated = db.execute(
             "UPDATE vouchers SET mac_address = ?, redeemed_at = ?, expires_at = ? "
             "WHERE code = ? AND redeemed_at IS NULL",
-            (mac, now.isoformat(), expires.isoformat(), code),
+            (mac, now.isoformat(), expires, code),
         )
     if updated.rowcount != 1:
         abort(409, "Voucher already used")
-    return jsonify(mac_address=mac, expires_at=expires.isoformat())
+    sync_router()
+    return jsonify(mac_address=mac, expires_at=expires)

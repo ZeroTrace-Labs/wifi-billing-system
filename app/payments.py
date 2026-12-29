@@ -1,10 +1,10 @@
 import re
 import secrets
 import time
-from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, current_app, jsonify
 
+from .access import next_expiry, sync_router
 from .db import get_db
 from .mpesa import MpesaError
 from .utils import body, clean_mac, positive_int, rate_limit
@@ -41,7 +41,7 @@ def refresh(order_id):
     if claimed.rowcount != 1:
         return
     order = db.execute(
-        "SELECT o.checkout_id, p.duration_minutes FROM orders o "
+        "SELECT o.checkout_id, o.mac_address, p.duration_minutes FROM orders o "
         "JOIN packages p ON p.id = o.package_id WHERE o.id = ?", (order_id,)).fetchone()
     try:
         status = gateway().query(order["checkout_id"])
@@ -49,11 +49,23 @@ def refresh(order_id):
         return
     expires = None
     if status == "paid":
-        expires = (datetime.now(timezone.utc)
-                   + timedelta(minutes=order["duration_minutes"])).isoformat()
+        expires = next_expiry(order["mac_address"], order["duration_minutes"])
     with db:
         db.execute("UPDATE orders SET status = ?, expires_at = ? "
                    "WHERE id = ? AND status = 'pending'", (status, expires, order_id))
+    if status == "paid":
+        sync_router()
+
+
+def refresh_recent():
+    """Settle payments whose customer closed the page before confirmation."""
+    if "mpesa" not in current_app.extensions:
+        return
+    rows = get_db().execute(
+        "SELECT id FROM orders WHERE status = 'pending' AND created_at > ? "
+        "ORDER BY checked_at LIMIT 10", (time.time() - 3600,)).fetchall()
+    for row in rows:
+        refresh(row["id"])
 
 
 @payments.post("/orders")

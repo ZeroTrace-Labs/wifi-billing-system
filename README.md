@@ -12,13 +12,15 @@ A web platform for selling and managing paid WiFi access: customers pick a packa
 - Customer page at `/?mac=<device MAC>`
 - M-Pesa STK Push (PayBill), priced by the server and confirmed with Safaricom
 - Rate limits on payments and voucher redemption
+- MikroTik access control with automatic expiry ([setup](router/README.md))
+- Admin dashboard at `/admin`
+- Buying again adds time to the current access
 
-M-Pesa has been tested with a fake gateway only, not yet against the Safaricom sandbox.
+M-Pesa and the router have been tested with fakes only, not yet against the Safaricom sandbox or a real router.
 
 ## Planned
 
-- MikroTik router integration (grants and removes access)
-- Admin dashboard
+- Production server and HTTPS deployment guide
 - Till (Buy Goods) payments
 
 ## Tech stack
@@ -51,6 +53,14 @@ python -m pytest
 | POST | `/api/mpesa/callback/<secret>` | No (secret address) |
 
 Admin requests send the token in the `X-Admin-Token` header.
+
+## Credits
+
+Feature ideas were informed by
+[DenisTec](https://github.com/zhancompusat/DenisTec-wifi-billing-system),
+[jasiri_wifi_billing](https://github.com/Frost-bit-star/jasiri_wifi_billing) and
+[mpesa-based-wifi-billing](https://github.com/Frost-bit-star/mpesa-based-wifi-billing).
+The code here is written independently.
 
 ## Security
 

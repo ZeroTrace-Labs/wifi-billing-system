@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiFi Admin</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:40rem;margin:1rem auto;padding:0 1rem;background:#f6f7f9;color:#111}
+  section{background:#fff;border-radius:12px;padding:1rem;margin-bottom:1rem;overflow-x:auto}
+  input,select,button{width:100%;box-sizing:border-box;padding:.7rem;margin-top:.5rem;font-size:1rem;border-radius:8px;border:1px solid #ccc}
+  button{background:#0a4d8c;color:#fff;border:0}
+  table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.3rem}
+  pre{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>WiFi Admin</h1>
+<p id="message" role="status"></p>
+<form id="login">
+  <input id="token" type="password" placeholder="Admin token" aria-label="Admin token" required>
+  <button>Sign in</button>
+</form>
+<div id="panel" hidden>
+  <section><h2>Overview</h2><p id="stats"></p></section>
+  <section>
+    <h2>New package</h2>
+    <form id="add">
+      <input id="name" placeholder="Name, e.g. 1 Hour" required>
+      <input id="price" type="number" min="1" placeholder="Price (KES)" required>
+      <input id="minutes" type="number" min="1" placeholder="Duration (minutes)" required>
+      <button>Add package</button>
+    </form>
+  </section>
+  <section>
+    <h2>Vouchers</h2>
+    <form id="make">
+      <select id="package" aria-label="Package" required></select>
+      <input id="count" type="number" min="1" max="500" value="10" aria-label="How many" required>
+      <button>Generate</button>
+    </form>
+    <pre id="codes"></pre>
+  </section>
+  <section>
+    <h2>Recent payments</h2>
+    <table><thead><tr><th>Phone</th><th>KES</th><th>Status</th><th>Time</th></tr></thead><tbody id="rows"></tbody></table>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let token = "";
+const say = text => { $("message").textContent = text; };
+
+async function api(path, data) {
+  const response = await fetch("/api" + path, {
+    method: data ? "POST" : "GET",
+    headers: {"Content-Type": "application/json", "X-Admin-Token": token},
+    body: data && JSON.stringify(data)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+async function load() {
+  const s = await api("/admin/summary");
+  const packages = await api("/packages");
+  $("stats").textContent = `Today: KES ${s.revenue_today} | All time: KES ${s.revenue_total} | ` +
+    `Active devices: ${s.active_devices} | Router: ${s.router_configured ? "configured" : "not configured"}`;
+  $("package").replaceChildren(...packages.map(p => new Option(p.name, p.id)));
+  $("rows").replaceChildren(...s.recent_payments.map(p => {
+    const row = document.createElement("tr");
+    for (const value of [p.phone, p.amount_kes, p.status, new Date(p.created_at * 1000).toLocaleString()])
+      row.insertCell().textContent = value;
+    return row;
+  }));
+}
+
+const submit = (id, action) => $(id).onsubmit = async event => {
+  event.preventDefault();
+  try { say(""); await action(); } catch (error) { say(error.message); }
+};
+
+submit("login", async () => { token = $("token").value; await load(); $("panel").hidden = false; $("login").hidden = true; });
+submit("add", async () => {
+  await api("/packages", {name: $("name").value, price_kes: Number($("price").value), duration_minutes: Number($("minutes").value)});
+  $("add").reset(); await load(); say("Package added.");
+});
+submit("make", async () => {
+  const result = await api("/vouchers", {package_id: Number($("package").value), count: Number($("count").value)});
+  $("codes").textContent = result.codes.join("\n");
+});
+</script>
+</body>
+</html>
