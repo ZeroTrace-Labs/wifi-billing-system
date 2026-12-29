@@ -9,14 +9,17 @@ A web platform for selling and managing paid WiFi access: customers pick a packa
 - Internet packages (create and list)
 - Voucher codes, single use, with an expiry time
 - Admin endpoints protected by a token
+- Customer page at `/?mac=<device MAC>`
+- M-Pesa STK Push (PayBill), priced by the server and confirmed with Safaricom
+- Rate limits on payments and voucher redemption
+
+M-Pesa has been tested with a fake gateway only, not yet against the Safaricom sandbox.
 
 ## Planned
 
-- Captive portal for customers
-- M-Pesa STK Push payments (Daraja API)
 - MikroTik router integration (grants and removes access)
 - Admin dashboard
-- Rate limiting on voucher redemption
+- Till (Buy Goods) payments
 
 ## Tech stack
 
@@ -28,6 +31,7 @@ Python, Flask, SQLite. PostgreSQL, React and Tailwind CSS are planned.
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+# Set the variables listed in .env.example (the file is not loaded automatically)
 export ADMIN_TOKEN=your-secret  # PowerShell: $env:ADMIN_TOKEN="your-secret"
 python run.py
 python -m pytest
@@ -42,6 +46,9 @@ python -m pytest
 | POST | `/api/packages` | Yes |
 | POST | `/api/vouchers` | Yes |
 | POST | `/api/vouchers/redeem` | No |
+| POST | `/api/orders` | No |
+| GET | `/api/orders/<id>` | No |
+| POST | `/api/mpesa/callback/<secret>` | No (secret address) |
 
 Admin requests send the token in the `X-Admin-Token` header.
 

@@ -1,5 +1,4 @@
 import hmac
-import re
 import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -8,10 +7,10 @@ from functools import wraps
 from flask import Blueprint, abort, current_app, jsonify, request
 
 from .db import get_db
+from .utils import body, clean_mac, positive_int, rate_limit
 
 api = Blueprint("api", __name__)
 
-MAC_PATTERN = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 # No 0/O or 1/I, so printed codes are easy to type.
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -26,20 +25,6 @@ def admin_only(view):
         return view(*args, **kwargs)
 
     return wrapper
-
-
-def body():
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        abort(400, "Send a JSON object")
-    return data
-
-
-def positive_int(data, field, maximum):
-    value = data.get(field)
-    if type(value) is not int or not 0 < value <= maximum:
-        abort(400, f"{field} must be a whole number from 1 to {maximum}")
-    return value
 
 
 @api.get("/health")
@@ -97,12 +82,11 @@ def create_vouchers():
 
 
 @api.post("/vouchers/redeem")
+@rate_limit(10, 60)
 def redeem_voucher():
     data = body()
     code = str(data.get("code", "")).strip().upper()
-    mac = str(data.get("mac_address", "")).strip().upper().replace("-", ":")
-    if not MAC_PATTERN.match(mac):
-        abort(400, "A valid mac_address is required")
+    mac = clean_mac(data.get("mac_address", ""))
 
     db = get_db()
     voucher = db.execute(

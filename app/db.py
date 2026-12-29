@@ -16,6 +16,18 @@ CREATE TABLE IF NOT EXISTS vouchers (
     redeemed_at TEXT,
     expires_at TEXT
 );
+CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    package_id INTEGER NOT NULL REFERENCES packages(id),
+    phone TEXT NOT NULL,
+    mac_address TEXT NOT NULL,
+    amount_kes INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    checkout_id TEXT UNIQUE,
+    created_at REAL NOT NULL,
+    checked_at REAL NOT NULL DEFAULT 0,
+    expires_at TEXT
+);
 """
 
 

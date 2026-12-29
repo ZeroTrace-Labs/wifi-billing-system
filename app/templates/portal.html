@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Connected</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:26rem;margin:2rem auto;padding:0 1rem;background:#f6f7f9;color:#111}
+  section{background:#fff;border-radius:12px;padding:1rem;margin-bottom:1rem}
+  select,input,button{width:100%;box-sizing:border-box;padding:.75rem;margin-top:.5rem;font-size:1rem;border-radius:8px;border:1px solid #ccc}
+  button{background:#0a7d3b;color:#fff;border:0}
+  #message{font-weight:600;min-height:1.5rem}
+</style>
+</head>
+<body>
+<h1>Get connected</h1>
+<p id="message" role="status"></p>
+<section>
+  <h2>Pay with M-Pesa</h2>
+  <form id="pay">
+    <select id="package" aria-label="Package" required></select>
+    <input id="phone" type="tel" placeholder="0712345678" aria-label="Phone number" required>
+    <button>Pay now</button>
+  </form>
+</section>
+<section>
+  <h2>Use a voucher</h2>
+  <form id="redeem">
+    <input id="code" placeholder="Voucher code" aria-label="Voucher code" required>
+    <button>Connect</button>
+  </form>
+</section>
+<script>
+const mac = new URLSearchParams(location.search).get("mac") || "";
+const $ = id => document.getElementById(id);
+const say = text => { $("message").textContent = text; };
+
+async function api(path, data) {
+  const response = await fetch("/api" + path, data && {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(data)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+const until = time => "Payment accepted. Access valid until " + new Date(time).toLocaleString();
+
+async function poll(id, tries) {
+  try {
+    const order = await api("/orders/" + id);
+    if (order.status === "paid") return say(until(order.expires_at));
+    if (order.status === "failed") return say("Payment was not completed.");
+  } catch (error) { /* try again */ }
+  if (tries > 0) setTimeout(() => poll(id, tries - 1), 6000);
+  else say("Still waiting. If you were charged, contact support.");
+}
+
+$("pay").onsubmit = async event => {
+  event.preventDefault();
+  try {
+    const order = await api("/orders", {
+      package_id: Number($("package").value), phone: $("phone").value, mac_address: mac
+    });
+    say("Check your phone and enter your M-Pesa PIN.");
+    poll(order.order_id, 20);
+  } catch (error) { say(error.message); }
+};
+
+$("redeem").onsubmit = async event => {
+  event.preventDefault();
+  try {
+    const result = await api("/vouchers/redeem", {code: $("code").value, mac_address: mac});
+    say("Voucher accepted. Valid until " + new Date(result.expires_at).toLocaleString());
+  } catch (error) { say(error.message); }
+};
+
+api("/packages").then(list => {
+  for (const p of list) $("package").add(new Option(p.name + " - KES " + p.price_kes, p.id));
+}).catch(() => say("Could not load packages."));
+</script>
+</body>
+</html>
